@@ -16,7 +16,7 @@ export async function POST() {
   }
 
   const composedPrompt = composePrompt(session.question, session.retrieved);
-  updateSession(sessionId, { composedPrompt, answer: null });
+  updateSession(sessionId, { composedPrompt, answer: null, evaluation: null });
 
   return NextResponse.json(composedPrompt);
 }

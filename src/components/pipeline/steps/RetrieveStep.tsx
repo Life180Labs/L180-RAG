@@ -42,6 +42,14 @@ export function RetrieveStep({
             <li key={chunk.id} className="rounded-lg border border-border bg-white p-2 text-xs">
               <div className="mb-1 text-text-muted">score {chunk.score.toFixed(3)}</div>
               <div className="line-clamp-2 text-foreground">{chunk.text}</div>
+              {chunk.parentText && (
+                <div className="mt-1.5 rounded-lg bg-accent-soft p-2">
+                  <div className="mb-0.5 text-[10px] font-semibold uppercase tracking-wide text-accent">
+                    Parent context used for grounding
+                  </div>
+                  <div className="line-clamp-3 text-text-muted">{chunk.parentText}</div>
+                </div>
+              )}
             </li>
           ))}
         </ol>

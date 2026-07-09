@@ -4,9 +4,20 @@ export function composePrompt(
   question: string,
   retrievedChunks: RetrievedChunk[]
 ): ComposedPrompt {
-  const context = retrievedChunks
-    .map((chunk, i) => `[${i + 1}] ${chunk.text}`)
-    .join("\n\n");
+  // Hierarchical retrieval: ground on parent context, deduping if multiple
+  // matched children share the same parent so it isn't repeated verbatim.
+  const seenParents = new Set<string>();
+  const contextTexts: string[] = [];
+  for (const chunk of retrievedChunks) {
+    const text = chunk.parentText ?? chunk.text;
+    if (chunk.parentText) {
+      if (seenParents.has(chunk.parentText)) continue;
+      seenParents.add(chunk.parentText);
+    }
+    contextTexts.push(text);
+  }
+
+  const context = contextTexts.map((text, i) => `[${i + 1}] ${text}`).join("\n\n");
 
   const system = [
     "You are a helpful assistant. Answer strictly using the CONTEXT below.",

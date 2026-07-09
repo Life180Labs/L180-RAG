@@ -19,17 +19,21 @@ function defaultSessionState(): SessionState {
     createdAt: now,
     lastActiveAt: now,
     sourceText: null,
-    chunkParams: null,
+    chunkingStrategy: "fixed",
+    chunkingParams: null,
     chunks: [],
+    parentChunks: [],
     embeddedChunks: [],
     topTerms: {},
     persistedAt: null,
     question: null,
     questionVector: null,
+    dynamicRefinement: null,
     topK: DEFAULT_TOP_K,
     retrieved: [],
     composedPrompt: null,
     answer: null,
+    evaluation: null,
   };
 }
 

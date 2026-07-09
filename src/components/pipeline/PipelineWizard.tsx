@@ -11,13 +11,26 @@ import { ComposeStep } from "@/components/pipeline/steps/ComposeStep";
 import { GenerateStep } from "@/components/pipeline/steps/GenerateStep";
 import {
   Chunk,
+  ChunkingParams,
+  ChunkingStrategy,
   ComposedPrompt,
+  DynamicRefinement,
   EmbeddedChunk,
+  EvaluationResult,
   RetrievedChunk,
   StepId,
   StepStatus,
 } from "@/lib/types";
-import { DEFAULT_CHUNK_SIZE, DEFAULT_OVERLAP, DEFAULT_TOP_K } from "@/lib/constants";
+import {
+  DEFAULT_CHILD_CHUNK_SIZE,
+  DEFAULT_CHILD_OVERLAP,
+  DEFAULT_CHUNK_SIZE,
+  DEFAULT_OVERLAP,
+  DEFAULT_PARENT_CHUNK_SIZE,
+  DEFAULT_SEMANTIC_THRESHOLD,
+  DEFAULT_SENTENCE_OVERLAP,
+  DEFAULT_TOP_K,
+} from "@/lib/constants";
 
 interface StoreSummary {
   storedCount: number;
@@ -40,9 +53,18 @@ async function callStep<TRes>(url: string, body: unknown): Promise<TRes> {
 export function PipelineWizard() {
   // step 1
   const [sourceText, setSourceText] = useState("");
-  const [chunkSize, setChunkSize] = useState(DEFAULT_CHUNK_SIZE);
-  const [overlap, setOverlap] = useState(DEFAULT_OVERLAP);
+  const [strategy, setStrategy] = useState<ChunkingStrategy>("fixed");
+  const [params, setParams] = useState<ChunkingParams>({
+    chunkSize: DEFAULT_CHUNK_SIZE,
+    overlap: DEFAULT_OVERLAP,
+    sentenceOverlap: DEFAULT_SENTENCE_OVERLAP,
+    semanticThreshold: DEFAULT_SEMANTIC_THRESHOLD,
+    parentChunkSize: DEFAULT_PARENT_CHUNK_SIZE,
+    childChunkSize: DEFAULT_CHILD_CHUNK_SIZE,
+    childOverlap: DEFAULT_CHILD_OVERLAP,
+  });
   const [chunks, setChunks] = useState<Chunk[] | null>(null);
+  const [parentChunks, setParentChunks] = useState<Chunk[] | null>(null);
 
   // step 2
   const [embeddedChunks, setEmbeddedChunks] = useState<EmbeddedChunk[] | null>(null);
@@ -54,6 +76,7 @@ export function PipelineWizard() {
   // step 4
   const [question, setQuestion] = useState("");
   const [questionAsked, setQuestionAsked] = useState<string | null>(null);
+  const [dynamicRefinement, setDynamicRefinement] = useState<DynamicRefinement | null>(null);
 
   // step 5
   const [topK, setTopK] = useState(DEFAULT_TOP_K);
@@ -64,6 +87,7 @@ export function PipelineWizard() {
 
   // step 7
   const [answer, setAnswer] = useState<string | null>(null);
+  const [evaluation, setEvaluation] = useState<EvaluationResult | null>(null);
 
   const [busy, setBusy] = useState<Record<StepId, boolean>>({
     1: false,
@@ -106,23 +130,30 @@ export function PipelineWizard() {
     return { 1: s1, 2: s2, 3: s3, 4: s4, 5: s5, 6: s6, 7: s7 };
   }, [chunks, embeddedChunks, storeSummary, questionAsked, retrieved, composedPrompt, answer]);
 
+  function updateParams(patch: Partial<ChunkingParams>) {
+    setParams((prev) => ({ ...prev, ...patch }));
+  }
+
   async function handleChunk() {
     setStepBusy(1, true);
     setStepError(1, null);
     try {
-      const data = await callStep<{ chunks: Chunk[] }>("/api/chunk", {
+      const data = await callStep<{ chunks: Chunk[]; parentChunks: Chunk[] }>("/api/chunk", {
         text: sourceText,
-        chunkSize,
-        overlap,
+        strategy,
+        ...params,
       });
       setChunks(data.chunks);
+      setParentChunks(data.parentChunks);
       // invalidate downstream steps if re-chunking
       setEmbeddedChunks(null);
       setStoreSummary(null);
       setQuestionAsked(null);
+      setDynamicRefinement(null);
       setRetrieved(null);
       setComposedPrompt(null);
       setAnswer(null);
+      setEvaluation(null);
     } catch (e) {
       setStepError(1, e instanceof Error ? e.message : "Chunking failed");
     } finally {
@@ -167,11 +198,16 @@ export function PipelineWizard() {
     setStepBusy(4, true);
     setStepError(4, null);
     try {
-      const data = await callStep<{ question: string }>("/api/query", { question });
+      const data = await callStep<{ question: string; dynamicRefinement: DynamicRefinement | null }>(
+        "/api/query",
+        { question }
+      );
       setQuestionAsked(data.question);
+      setDynamicRefinement(data.dynamicRefinement);
       setRetrieved(null);
       setComposedPrompt(null);
       setAnswer(null);
+      setEvaluation(null);
     } catch (e) {
       setStepError(4, e instanceof Error ? e.message : "Asking failed");
     } finally {
@@ -219,8 +255,12 @@ export function PipelineWizard() {
     setStepBusy(7, true);
     setStepError(7, null);
     try {
-      const data = await callStep<{ answer: string }>("/api/generate", {});
+      const data = await callStep<{ answer: string; evaluation: EvaluationResult | null }>(
+        "/api/generate",
+        {}
+      );
       setAnswer(data.answer);
+      setEvaluation(data.evaluation);
     } catch (e) {
       setStepError(7, e instanceof Error ? e.message : "Generation failed");
     } finally {
@@ -262,12 +302,13 @@ export function PipelineWizard() {
           error={errors[1]}
           sourceText={sourceText}
           onSourceTextChange={setSourceText}
-          chunkSize={chunkSize}
-          onChunkSizeChange={setChunkSize}
-          overlap={overlap}
-          onOverlapChange={setOverlap}
+          strategy={strategy}
+          onStrategyChange={setStrategy}
+          params={params}
+          onParamsChange={updateParams}
           onSubmit={handleChunk}
           chunks={chunks}
+          parentChunks={parentChunks}
         />
         <EmbedStep
           status={statuses[2]}
@@ -291,6 +332,7 @@ export function PipelineWizard() {
           question={question}
           onQuestionChange={setQuestion}
           onSubmit={handleAsk}
+          dynamicRefinement={dynamicRefinement}
         />
         <RetrieveStep
           status={statuses[5]}
@@ -306,6 +348,7 @@ export function PipelineWizard() {
           busy={busy[7]}
           error={errors[7]}
           answer={answer}
+          evaluation={evaluation}
           onSubmit={handleGenerate}
         />
       </main>

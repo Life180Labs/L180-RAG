@@ -1,7 +1,7 @@
 import { StepCard } from "@/components/pipeline/StepCard";
 import { TextInput } from "@/components/ui/TextInput";
 import { Button } from "@/components/ui/Button";
-import { StepStatus } from "@/lib/types";
+import { DynamicRefinement, StepStatus } from "@/lib/types";
 
 interface QueryStepProps {
   status: StepStatus;
@@ -10,6 +10,7 @@ interface QueryStepProps {
   question: string;
   onQuestionChange: (value: string) => void;
   onSubmit: () => void;
+  dynamicRefinement: DynamicRefinement | null;
 }
 
 export function QueryStep({
@@ -19,6 +20,7 @@ export function QueryStep({
   question,
   onQuestionChange,
   onSubmit,
+  dynamicRefinement,
 }: QueryStepProps) {
   return (
     <StepCard
@@ -38,6 +40,12 @@ export function QueryStep({
         </Button>
       </div>
       {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
+      {dynamicRefinement && (
+        <p className="mt-2 text-xs text-overlap">
+          Refined chunk {dynamicRefinement.replacedIds.join(", ")} into{" "}
+          {dynamicRefinement.addedChunks.length} finer chunks based on your question.
+        </p>
+      )}
     </StepCard>
   );
 }

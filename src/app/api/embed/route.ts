@@ -37,6 +37,7 @@ export async function POST() {
     retrieved: [],
     composedPrompt: null,
     answer: null,
+    evaluation: null,
   });
 
   return NextResponse.json({

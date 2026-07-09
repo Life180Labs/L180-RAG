@@ -19,9 +19,21 @@ export async function POST(req: NextRequest) {
   const body = await req.json();
   const k = Math.min(Math.max(body.topK ?? MIN_TOP_K, MIN_TOP_K), MAX_TOP_K);
 
-  const retrieved = computeTopK(session.questionVector, session.embeddedChunks, k);
+  const matches = computeTopK(session.questionVector, session.embeddedChunks, k);
 
-  updateSession(sessionId, { topK: k, retrieved, composedPrompt: null, answer: null });
+  const parentById = new Map(session.parentChunks.map((p) => [p.id, p]));
+  const retrieved = matches.map((match) => {
+    const parent = match.parentId ? parentById.get(match.parentId) : undefined;
+    return parent ? { ...match, parentText: parent.text } : match;
+  });
+
+  updateSession(sessionId, {
+    topK: k,
+    retrieved,
+    composedPrompt: null,
+    answer: null,
+    evaluation: null,
+  });
 
   return NextResponse.json({ retrieved });
 }
